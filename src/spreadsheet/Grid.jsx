@@ -206,6 +206,81 @@ function FrozenPanes({ gridEl, sheet, engine, settings, onPick }) {
 }
 
 /**
+ * Draggable handles at each column's right edge, rendered as a scroll synced
+ * overlay over the header row. Explicit handle elements are used rather than
+ * hit-testing raw mouse coordinates against header cells, which proved
+ * unreliable to grab precisely with a real mouse.
+ *
+ * @param {{
+ *   gridEl: HTMLElement,
+ *   sheet: Object,
+ *   letters: string[],
+ *   onBeginDrag: (info: Object) => void,
+ *   onAutofit: (letter: string) => void
+ * }} props
+ */
+function ColumnResizeHandles({ gridEl, sheet, letters, onBeginDrag, onAutofit }) {
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(40);
+
+  useEffect(() => {
+    const scroller = gridEl.querySelector('.dsg-container');
+    if (!scroller) {
+      return undefined;
+    }
+    const onScroll = () => setScrollLeft(scroller.scrollLeft);
+    const measure = () => {
+      const header = gridEl.querySelector('.dsg-cell-header');
+      if (header) {
+        setHeaderHeight(header.getBoundingClientRect().height);
+      }
+      onScroll();
+    };
+    measure();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    const timers = [60, 250, 700].map((ms) => setTimeout(measure, ms));
+    window.addEventListener('resize', measure);
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', measure);
+      timers.forEach(clearTimeout);
+    };
+  }, [gridEl, sheet]);
+
+  const boundaries = letters.reduce((acc, L) => {
+    const width = sheet.colWidths[L] || DEFAULT_COL_WIDTH;
+    const prevRight = acc.length ? acc[acc.length - 1].boundary : GUTTER_WIDTH;
+    acc.push({ letter: L, width, boundary: prevRight + width });
+    return acc;
+  }, []);
+
+  return (
+    <div className="xl-col-resize-layer" style={{ height: headerHeight }}>
+      {boundaries.map(({ letter, width, boundary }) => (
+        <div
+          key={letter}
+          className="xl-col-resize-handle"
+          style={{ left: boundary - scrollLeft - 3 }}
+          onMouseDown={(e) => {
+            if (e.button !== 0) {
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            onBeginDrag({ kind: 'col', key: letter, startPos: e.clientX, startSize: width, size: width, edge: e.clientX });
+          }}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAutofit(letter);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
  * @typedef {Object} FormulaEditorApi
  * @property {() => boolean} expectsOperand
  * @property {(ref: string) => void} insertReference
@@ -601,32 +676,124 @@ export default function Grid({
     };
   }, [boxRef]);
 
-  // -- column width / row height drag on the header borders -------------
+  // -- column width / row height resize: shared drag mechanics -----------
+  // Columns are resized via explicit handle elements (rendered below) rather
+  // than hit-testing raw mouse coordinates against header cells - the narrow
+  // coordinate tolerance proved unreliable to grab with a real mouse. Rows
+  // keep the coordinate-based approach against the row gutter.
+  const dragRef = useRef(null);
+
+  const showResizeGuide = useCallback(
+    (kind, screenPos) => {
+      const gridEl = boxRef.current;
+      if (!gridEl) {
+        return;
+      }
+      let el = gridEl.querySelector('.xl-resize-guide');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'xl-resize-guide';
+        gridEl.appendChild(el);
+      }
+      const box = gridEl.getBoundingClientRect();
+      if (kind === 'col') {
+        el.style.cssText = `left:${screenPos - box.left}px;top:0;bottom:0;width:2px`;
+      } else {
+        el.style.cssText = `top:${screenPos - box.top}px;left:0;right:0;height:2px`;
+      }
+    },
+    [boxRef],
+  );
+
+  const hideResizeGuide = useCallback(() => {
+    const gridEl = boxRef.current;
+    const el = gridEl && gridEl.querySelector('.xl-resize-guide');
+    if (el) {
+      el.remove();
+    }
+  }, [boxRef]);
+
+  const handleDragMove = useCallback(
+    (e) => {
+      const drag = dragRef.current;
+      if (!drag) {
+        return;
+      }
+      e.preventDefault();
+      if (drag.kind === 'col') {
+        drag.size = Math.max(40, drag.startSize + (e.clientX - drag.startPos));
+        showResizeGuide('col', drag.edge + (drag.size - drag.startSize));
+      } else {
+        drag.size = Math.max(20, drag.startSize + (e.clientY - drag.startPos));
+        showResizeGuide('row', drag.edge + (drag.size - drag.startSize));
+      }
+    },
+    [showResizeGuide],
+  );
+
+  // handleDragEnd only runs later, on a real mouseup, by which point its own
+  // const binding (used here to remove its own listener) is already assigned.
+  const handleDragEnd = useCallback(() => {
+    window.removeEventListener('mousemove', handleDragMove, true);
+    // oxlint-disable-next-line react/immutability
+    window.removeEventListener('mouseup', handleDragEnd, true);
+    document.body.style.cursor = '';
+    hideResizeGuide();
+    const drag = dragRef.current;
+    if (drag) {
+      if (drag.kind === 'col') {
+        onColWidth(drag.key, drag.size);
+      } else {
+        onRowHeight(drag.key, drag.size);
+      }
+    }
+    dragRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleDragMove, hideResizeGuide, onColWidth, onRowHeight]);
+
+  const beginResizeDrag = useCallback(
+    (info) => {
+      dragRef.current = info;
+      document.body.style.cursor = info.kind === 'col' ? 'col-resize' : 'row-resize';
+      window.addEventListener('mousemove', handleDragMove, true);
+      window.addEventListener('mouseup', handleDragEnd, true);
+    },
+    [handleDragMove, handleDragEnd],
+  );
+
+  // Safety net: if the component unmounts mid drag, don't leave window level
+  // listeners attached.
+  useEffect(
+    () => () => {
+      window.removeEventListener('mousemove', handleDragMove, true);
+      window.removeEventListener('mouseup', handleDragEnd, true);
+    },
+    [handleDragMove, handleDragEnd],
+  );
+
+  const handleColumnAutofit = useCallback(
+    (letter) => {
+      const gridEl = boxRef.current;
+      if (!gridEl) {
+        return;
+      }
+      const idx = lettersToCol(letter);
+      let widest = 64;
+      gridEl.querySelectorAll(`[data-xl-cell][data-c="${idx}"]`).forEach((n) => {
+        widest = Math.max(widest, n.scrollWidth + 18);
+      });
+      onColWidth(letter, Math.min(420, widest));
+    },
+    [boxRef, onColWidth],
+  );
+
+  // -- row height drag on the row gutter's bottom edge --------------------
   useEffect(() => {
     const gridEl = boxRef.current;
     if (!gridEl) {
       return undefined;
     }
-    const EDGE = 5;
-    let drag = null;
-
-    const colEdgeAt = (x, y) => {
-      const heads = gridEl.querySelectorAll('.dsg-cell-header');
-      for (let i = 0; i < heads.length; i += 1) {
-        const r = heads[i].getBoundingClientRect();
-        const label = heads[i].textContent.trim();
-        if (
-          /^[A-Z]+$/.test(label) &&
-          r.width > 0 &&
-          y >= r.top &&
-          y <= r.bottom &&
-          Math.abs(x - r.right) <= EDGE
-        ) {
-          return { letter: label, width: r.width, right: r.right };
-        }
-      }
-      return null;
-    };
+    const EDGE = 8;
 
     const rowEdgeAt = (x, y) => {
       const gutters = gridEl.querySelectorAll('.dsg-cell-gutter');
@@ -646,101 +813,27 @@ export default function Grid({
       return null;
     };
 
-    const guide = (kind, screenPos) => {
-      let el = gridEl.querySelector('.xl-resize-guide');
-      if (!el) {
-        el = document.createElement('div');
-        el.className = 'xl-resize-guide';
-        gridEl.appendChild(el);
-      }
-      const box = gridEl.getBoundingClientRect();
-      if (kind === 'col') {
-        el.style.cssText = `left:${screenPos - box.left}px;top:0;bottom:0;width:2px`;
-      } else {
-        el.style.cssText = `top:${screenPos - box.top}px;left:0;right:0;height:2px`;
-      }
-    };
-    const hideGuide = () => {
-      const el = gridEl.querySelector('.xl-resize-guide');
-      if (el) {
-        el.remove();
-      }
-    };
-
     const onHover = (e) => {
-      if (drag) {
+      if (dragRef.current) {
         return;
       }
-      if (colEdgeAt(e.clientX, e.clientY)) {
-        gridEl.style.cursor = 'col-resize';
-      } else if (rowEdgeAt(e.clientX, e.clientY)) {
-        gridEl.style.cursor = 'row-resize';
-      } else {
-        gridEl.style.cursor = '';
-      }
-    };
-
-    const onDrag = (e) => {
-      if (!drag) {
-        return;
-      }
-      e.preventDefault();
-      if (drag.kind === 'col') {
-        drag.size = Math.max(40, drag.startSize + (e.clientX - drag.startPos));
-        guide('col', drag.edge + (drag.size - drag.startSize));
-      } else {
-        drag.size = Math.max(20, drag.startSize + (e.clientY - drag.startPos));
-        guide('row', drag.edge + (drag.size - drag.startSize));
-      }
-    };
-
-    const onUp = () => {
-      window.removeEventListener('mousemove', onDrag, true);
-      window.removeEventListener('mouseup', onUp, true);
-      document.body.style.cursor = '';
-      hideGuide();
-      if (drag) {
-        if (drag.kind === 'col') {
-          onColWidth(drag.key, drag.size);
-        } else {
-          onRowHeight(drag.key, drag.size);
-        }
-      }
-      drag = null;
+      gridEl.style.cursor = rowEdgeAt(e.clientX, e.clientY) ? 'row-resize' : '';
     };
 
     const onDown = (e) => {
       if (e.button !== 0) {
         return;
       }
-      const ce = colEdgeAt(e.clientX, e.clientY);
-      const re = ce ? null : rowEdgeAt(e.clientX, e.clientY);
-      if (!ce && !re) {
+      const re = rowEdgeAt(e.clientX, e.clientY);
+      if (!re) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
-      drag = ce
-        ? { kind: 'col', key: ce.letter, startPos: e.clientX, startSize: ce.width, size: ce.width, edge: ce.right }
-        : { kind: 'row', key: re.rowIndex, startPos: e.clientY, startSize: re.height, size: re.height, edge: re.bottom };
-      document.body.style.cursor = drag.kind === 'col' ? 'col-resize' : 'row-resize';
-      window.addEventListener('mousemove', onDrag, true);
-      window.addEventListener('mouseup', onUp, true);
+      beginResizeDrag({ kind: 'row', key: re.rowIndex, startPos: e.clientY, startSize: re.height, size: re.height, edge: re.bottom });
     };
 
     const onDbl = (e) => {
-      const ce = colEdgeAt(e.clientX, e.clientY);
-      if (ce) {
-        e.preventDefault();
-        e.stopPropagation();
-        const idx = lettersToCol(ce.letter);
-        let widest = 64;
-        gridEl.querySelectorAll(`[data-xl-cell][data-c="${idx}"]`).forEach((n) => {
-          widest = Math.max(widest, n.scrollWidth + 18);
-        });
-        onColWidth(ce.letter, Math.min(420, widest));
-        return;
-      }
       const re = rowEdgeAt(e.clientX, e.clientY);
       if (re) {
         e.preventDefault();
@@ -756,11 +849,8 @@ export default function Grid({
       gridEl.removeEventListener('mousemove', onHover, true);
       gridEl.removeEventListener('mousedown', onDown, true);
       gridEl.removeEventListener('dblclick', onDbl, true);
-      window.removeEventListener('mousemove', onDrag, true);
-      window.removeEventListener('mouseup', onUp, true);
-      hideGuide();
     };
-  }, [boxRef, onColWidth, onRowHeight]);
+  }, [boxRef, onRowHeight, beginResizeDrag]);
 
   // -- right click context menu on a row / column header -----------------
   const [ctxMenu, setCtxMenu] = useState(null);
@@ -995,6 +1085,15 @@ export default function Grid({
           engine={engine}
           settings={settings}
           onPick={onActiveCell}
+        />
+      )}
+      {boxRef.current && (
+        <ColumnResizeHandles
+          gridEl={boxRef.current}
+          sheet={sheet}
+          letters={letters}
+          onBeginDrag={beginResizeDrag}
+          onAutofit={handleColumnAutofit}
         />
       )}
       {ctxMenu && (

@@ -9,13 +9,20 @@ function cells(map) {
   return out;
 }
 
-function sheet(id, rows, cols, cellMap) {
+/** Subtle highlight marking the cell(s) students should type their answer into. */
+const ANSWER_CELL_BG = "var(--amber-bg)";
+
+function sheet(id, rows, cols, cellMap, answerCells = []) {
+  const cellObjects = cells(cellMap);
+  answerCells.forEach((a1) => {
+    cellObjects[a1] = { ...(cellObjects[a1] || {}), style: { ...(cellObjects[a1] && cellObjects[a1].style), bg: ANSWER_CELL_BG } };
+  });
   return {
     id,
     name: "Sheet1",
     rows,
     cols,
-    cells: cells(cellMap),
+    cells: cellObjects,
     rowStyles: {},
     colStyles: {},
     colWidths: {},
@@ -74,7 +81,7 @@ export const WORKSHEETS = [
         Survey question: "What is your age?" — 30 people answered. A plain AVERAGE won't work here because each age was chosen by a different number of people. Build the <strong>weighted</strong> formula: multiply each age by how many people chose it, add those up, then divide by the total number of people (30).
       </>
     ),
-    seed: sheet("mean", 3, 6, { ...ageCells, A3: "Mean age →" }),
+    seed: sheet("mean", 3, 6, { ...ageCells, A3: "Mean age →" }, ["B3"]),
     cellNote: "Row 1 = the age · Row 2 = how many people gave that age. Click cell B3 and type your formula there.",
     inputs: [{ taskId: "mean", label: "Mean age", cell: "B3" }],
     answerKey: {
@@ -95,7 +102,7 @@ export const WORKSHEETS = [
         MODE needs every individual answer listed, so the survey ages have been typed out one per cell in column A (this is a shorter practice list in the same style). Use <strong>MODE</strong> to find the age that appears most often.
       </>
     ),
-    seed: sheet("mode", 14, 2, { ...ageListCells([16, 17, 16, 15, 16, 18, 16, 17, 16, 15, 16, 19]), A14: "Mode →" }),
+    seed: sheet("mode", 14, 2, { ...ageListCells([16, 17, 16, 15, 16, 18, 16, 17, 16, 15, 16, 19]), A14: "Mode →" }, ["B14"]),
     cellNote: "The ages live in A2:A13. Click cell B14 and type your formula there.",
     inputs: [{ taskId: "mode", label: "Mode", cell: "B14" }],
     answerKey: {
@@ -116,7 +123,7 @@ export const WORKSHEETS = [
         The median is the middle value when the numbers are in order. You don't need to sort them yourself — use <strong>MEDIAN</strong> on this list of ages. With an even count of values, Excel averages the two middle ones.
       </>
     ),
-    seed: sheet("median", 12, 2, { ...ageListCells([15, 16, 17, 16, 19, 16, 18, 16, 17, 16]), A12: "Median →" }),
+    seed: sheet("median", 12, 2, { ...ageListCells([15, 16, 17, 16, 19, 16, 18, 16, 17, 16]), A12: "Median →" }, ["B12"]),
     cellNote: "The ages live in A2:A11 — ten values, so the median comes from the two middle ones. Click cell B12 and type your formula there.",
     inputs: [{ taskId: "median", label: "Median", cell: "B12" }],
     answerKey: {
@@ -137,7 +144,7 @@ export const WORKSHEETS = [
         The range measures spread: <strong>largest number − smallest number</strong>. There's no RANGE function, so build the formula yourself — either subtract the cells directly, or use MAX and MIN on the ages row from Worksheet 1.
       </>
     ),
-    seed: sheet("range", 3, 6, { ...ageCells, A3: "Range →" }),
+    seed: sheet("range", 3, 6, { ...ageCells, A3: "Range →" }, ["B3"]),
     cellNote: "The ages are in B1:F1. Click cell B3 and type your formula there.",
     inputs: [{ taskId: "range", label: "Range", cell: "B3" }],
     answerKey: {
@@ -158,7 +165,7 @@ export const WORKSHEETS = [
         Survey question: "What are the main activities you use your phone for?" The labels run <strong>across a row</strong>, so this is a job for <strong>HLOOKUP</strong>. Look up <strong>"Videos"</strong> and return its number of people from row 2 of the table. Remember: the range_lookup part is <strong>FALSE</strong> for an exact match.
       </>
     ),
-    seed: sheet("hlookup", 3, 7, { ...phoneCells, A3: "Videos →" }),
+    seed: sheet("hlookup", 3, 7, { ...phoneCells, A3: "Videos →" }, ["B3"]),
     cellNote: "Table array = A1:G2 · the labels are row 1 of the table · the numbers are row 2 of the table. Click cell B3 and type your formula there.",
     inputs: [{ taskId: "hlookup", label: "HLOOKUP result", cell: "B3" }],
     answerKey: {
@@ -179,7 +186,7 @@ export const WORKSHEETS = [
         Extension task: get the number of people who picked <strong>"Games"</strong> from the same table — but this time <strong>without HLOOKUP</strong>. Chain IF tests together: test A1, if it isn't "Games" test B1, then C1, and so on, returning the number underneath the match.
       </>
     ),
-    seed: sheet("nested", 3, 7, { ...phoneCells, A3: "Games →" }),
+    seed: sheet("nested", 3, 7, { ...phoneCells, A3: "Games →" }, ["B3"]),
     cellNote: (
       <>
         Pattern: <span className="mono">=IF(A1="Games",A2, IF(B1="Games",B2, …))</span> — keep nesting inside the "false" part, and close every bracket. Click cell B3 and type your formula there.
@@ -211,7 +218,7 @@ export const WORKSHEETS = [
         Calculate the <strong>total sales</strong> and <strong>how many months products were sold in</strong>. Some months are blank — they made no sales. Crack both formulas below, then try filling them across into column C for the 2025 figures yourself (ungraded, just like the FILL handle in real Excel).
       </>
     ),
-    seed: sheet("sumcount", 15, 3, salesCells),
+    seed: sheet("sumcount", 15, 3, salesCells, ["B14", "B15"]),
     cellNote: '2024 figures are in B2:B13 · 2025 figures are in C2:C13 · blank cells have no sale that month. Click B14 and B15 and type your formulas there.',
     inputs: [
       { taskId: "sum", label: "Total 2024 sales (row 14)", cell: "B14" },

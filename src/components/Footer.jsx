@@ -14,18 +14,20 @@ export default function Footer() {
         <p>
           Practice data taken from "Functions and Formula Recap" and "Unit 3 — Excel Practice 1". For your own questionnaire spreadsheet, screenshot each formula <em>and</em> its result as evidence in your Workbook Evidence document — formula view and results view both count.
         </p>
-        <p className="credit">
-          <span>
+        <div className="credit">
+          <div>
             Created by Angie Stainforth (<a href="mailto:angiestainforth@exe-coll.ac.uk">angiestainforth@exe-coll.ac.uk</a>). Released under{" "}
             <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
               Creative Commons BY-NC-SA 4.0
             </a>{" "}
             — attribution required, non-commercial use only, share-alike.
-          </span>
-          <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
-            <img src="/CC_BY_NC_SA.png" alt="Creative Commons BY-NC-SA 4.0" className="cc-badge" width="120" height="42" />
-          </a>
-        </p>
+          </div>
+          <div>
+            <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
+              <img src="/CC_BY_NC_SA.png" alt="Creative Commons BY-NC-SA 4.0" className="cc-badge" width="120" height="42" />
+            </a>
+          </div>
+        </div>
       </div>
     </footer>
   );

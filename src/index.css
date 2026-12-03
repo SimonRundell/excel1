@@ -176,7 +176,7 @@ table.cheat td:first-child{font-family:"JetBrains Mono",monospace;font-weight:70
 footer{margin-top:44px;border-top:1px solid var(--line);padding:24px 0 40px;color:var(--muted);font-size:14px}
 footer h3{color:var(--ink);font-size:15px;margin:0 0 8px}
 footer ul{margin:0 0 14px;padding-left:20px}
-footer .credit{border-top:1px solid var(--line);margin-top:18px;padding-top:14px;font-size:13px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+footer .credit{border-top:1px solid var(--line);margin-top:18px;padding-top:14px;font-size:13px;display:flex;flex-direction:column;gap:12px;flex-wrap:wrap}
 footer .credit a{color:var(--muted)}
 footer .cc-badge{display:block;flex:0 0 auto}
 
@@ -262,6 +262,10 @@ footer .cc-badge{display:block;flex:0 0 auto}
 .xl-ref-hint{box-shadow:inset 0 0 0 2px var(--green-bright);background-image:linear-gradient(var(--green-tint),var(--green-tint))}
 
 .xl-resize-guide{position:absolute;z-index:20;background:var(--green-bright);pointer-events:none}
+
+.xl-col-resize-layer{position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:19}
+.xl-col-resize-handle{position:absolute;top:0;width:6px;height:100%;cursor:col-resize;pointer-events:auto}
+.xl-col-resize-handle:hover,.xl-col-resize-handle:active{background:var(--green-bright);opacity:.5}
 
 .xl-cell--anchor{overflow:visible}
 .xl-merge{position:absolute;left:0;top:0;z-index:6;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;background:var(--surface);box-sizing:border-box;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}

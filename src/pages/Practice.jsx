@@ -173,7 +173,7 @@ export default function Practice() {
           <h4>{active.answerKey.heading}</h4>
           <p className="intro">{active.answerKey.intro}</p>
           {active.answerKey.entries.map((entry, i) => (
-            <details key={i} style={i > 0 ? { marginTop: "10px" } : undefined}>
+            <details key={`${active.id}-${i}`} style={i > 0 ? { marginTop: "10px" } : undefined}>
               <summary>
                 {entry.summary} <span className="ak-show">— Show the answer</span>
               </summary>
